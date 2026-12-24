@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+
+# Scan targets and results describe your attack surface: never commit them.
+scope.txt
+elrond.json
+endpoints.csv
+report.html
+requests.log
+compare.csv
+difference.csv
+known-urls.txt
+*.log
+/data/
+/external/
+/internal/
+/baseline/
+/today/
+/elrond-results/

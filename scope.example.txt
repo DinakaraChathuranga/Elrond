@@ -1,0 +1,8 @@
+# One target per line. A domain includes all of its subdomains.
+example.com
+203.0.113.0/28
+https://app.example.com:8444
+
+# Lines starting with ! are never contacted.
+!payments.example.com
+!203.0.113.5
