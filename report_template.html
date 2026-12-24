@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elrond endpoint report</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#1b2420;--mute:#5d6963;--line:#dbe0dc;--accent:#1f6b52;--red:#a92f25;--amber:#8a5a00;--redbg:#fbeae8;--amberbg:#fcf3df}
+@media(prefers-color-scheme:dark){:root{--bg:#121614;--card:#1a201d;--ink:#e6ebe8;--mute:#9aa7a0;--line:#2d3632;--accent:#6cc5a4;--red:#f08a80;--amber:#e3b45a;--redbg:#33201e;--amberbg:#30291a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1280px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:26px;margin:0}h2{font-size:18px;margin:36px 0 10px}
+p{margin:4px 0}.mute{color:var(--mute)}
+code,.m{font-family:ui-monospace,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
+.nums{display:flex;flex-wrap:wrap;gap:12px 40px;margin:22px 0}
+.nums b{display:block;font-size:28px;line-height:1.15;font-variant-numeric:tabular-nums}
+.alert{background:var(--redbg);border-radius:8px;padding:14px 18px;margin:18px 0}
+.alert strong{color:var(--red)}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;align-items:center}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+input{flex:1 1 240px}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tag{white-space:nowrap;font-weight:600;font-size:13px}
+.open,.high{color:var(--red)}.exists,.error,.medium{color:var(--amber)}.protected{color:var(--accent)}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body><main>
+<h1>Elrond endpoint report</h1>
+<p class="mute" id="meta"></p>
+<div class="nums" id="nums"></div>
+<div id="alerts"></div>
+<section id="findings"></section>
+<h2>Endpoints</h2>
+<div class="bar">
+<input id="q" type="search" placeholder="Search host, path, parameter or note" aria-label="Search endpoints">
+<select id="host" aria-label="Host"></select>
+<select id="state" aria-label="State"></select>
+<select id="kind" aria-label="Kind"></select>
+</div>
+<p class="mute" id="count" aria-live="polite"></p>
+<div class="wrap"><table><thead><tr><th>Method</th><th>Endpoint</th><th>State</th><th>HTTP</th><th>Kind</th><th>Found by</th><th>Details</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p><button id="more" hidden>Show more</button></p>
+<details><summary>What the states mean</summary>
+<p><b>open</b>: answered without asking for a login. <b>protected</b>: asked for a login or refused access. <b>exists</b>: answered with an input error, so it is live. <b>redirect</b>: sends you elsewhere. <b>error</b>: server error.</p>
+<p><b>documented</b>: listed in an API spec, not called. <b>not requested</b>: found, but skipped because it could change data or needs an ID. <b>waf-blocked</b>: the WAF stopped this path. <b>unconfirmed</b>: referenced, but the server's answer proves nothing. <b>not found</b>: referenced, but returns 404.</p>
+</details>
+<h2>Services</h2>
+<div class="wrap"><table><thead><tr><th>Address</th><th>IP</th><th>Title</th><th>Server</th><th>Endpoints</th><th>Notes</th></tr></thead><tbody id="svc"></tbody></table></div>
+<section id="extra"></section>
+</main>
+<script type="application/json" id="data">__ELROND_DATA__</script>
+<script>
+// All scan data is untrusted: only ever inserted with textContent.
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined&&x!==null)e.textContent=x;return e};
+const row=cells=>{const r=el('tr');cells.forEach(c=>{const d=el('td');d.append(c instanceof Node?c:document.createTextNode(c??''));r.append(d)});return r};
+const eps=D.services.flatMap(s=>s.endpoints),live=['open','protected','exists','redirect','error'];
+$('meta').textContent=`Viewpoint: ${D.label}. Scope: ${D.scope.join(', ')}. Finished ${D.finished.replace('T',' ').replace('Z',' UTC')}. Run ${D.run_id}.`;
+const hosts=[...new Set(D.services.map(s=>s.host))];
+[[hosts.length,'hosts with web services'],[eps.filter(e=>live.includes(e.state)).length,'confirmed endpoints'],[eps.filter(e=>e.state==='open').length,'open without login'],[eps.filter(e=>['documented','not requested'].includes(e.state)).length,'known, not called']].forEach(([n,l])=>{const d=el('div');d.append(el('b','',n.toLocaleString()),el('span','mute',l));$('nums').append(d)});
+const alertBox=(h,lines)=>{const d=el('div','alert');d.append(el('strong','',h));lines.forEach(x=>d.append(el('p','m',x)));$('alerts').append(d)};
+const bl=D.services.filter(s=>s.blocked);
+if(bl.length)alertBox('Blocked: these results are incomplete',bl.map(s=>`${s.url} - ${s.blocked.reason}`).concat('Allowlist the scanner IP, then run: python3 elrond.py retry elrond.json'));
+const inc=D.services.filter(s=>s.incomplete);
+if(inc.length||D.interrupted)alertBox('Not finished',inc.map(s=>`${s.url} - stopped before every path was checked`).concat(D.interrupted?['The run was interrupted.']:[]));
+const F=D.services.flatMap(s=>s.findings),rank={high:0,medium:1,low:2};
+if(F.length){const t=el('table'),b=el('tbody');F.sort((a,c)=>rank[a.severity]-rank[c.severity]||a.label.localeCompare(c.label)).forEach(f=>b.append(row([el('span','tag '+f.severity,f.severity),f.label,el('code','',f.url)])));t.append(b);const w=el('div','wrap');w.append(t);$('findings').append(el('h2','','Review first'),w)}
+const fill=(id,all,vals)=>{$(id).append(new Option(all,''),...vals.map(v=>new Option(v,v)))};
+fill('host','All hosts',hosts);
+fill('kind','All kinds',[...new Set(eps.map(e=>e.kind))].sort());
+$('state').append(new Option('All except not found','*'),new Option('Confirmed','live'),...[...new Set(eps.map(e=>e.state))].sort().map(v=>new Option(v,v)));
+let limit=300;
+function draw(){
+ const q=$('q').value.toLowerCase(),h=$('host').value,s=$('state').value,k=$('kind').value;
+ const hit=eps.filter(e=>(!h||e.host===h)&&(!k||e.kind===k)&&(s==='*'?e.state!=='not found':s==='live'?live.includes(e.state):e.state===s)&&(!q||(e.method+' '+e.url+' '+e.params.join(' ')+' '+e.note+' '+e.title).toLowerCase().includes(q)));
+ $('count').textContent=`${hit.length.toLocaleString()} of ${eps.length.toLocaleString()} endpoints`;
+ $('rows').replaceChildren(...hit.slice(0,limit).map(e=>{
+  const info=[e.title,e.params.length?'Parameters: '+e.params.join(', '):'',e.allow?'Allows: '+e.allow:'',e.auth_declared===false?'Spec says no authentication':'',e.note].filter(Boolean).join('. ');
+  return row([el('span','m',e.method),el('code','',e.url),el('span','tag '+e.state,e.state),e.status??'',e.kind,e.sources.join(', '),info])}));
+ $('more').hidden=hit.length<=limit;
+}
+['q','host','state','kind'].forEach(i=>$(i).addEventListener('input',()=>{limit=300;draw()}));
+$('more').onclick=()=>{limit+=500;draw()};draw();
+D.services.forEach(s=>$('svc').append(row([el('code','',s.url),el('span','m',s.ip),s.title,s.server,s.endpoints.length,[s.note,s.waf?'WAF: '+s.waf:'',s.waf_blocked_paths?s.waf_blocked_paths+' paths blocked by WAF rules':'',s.hosted_elsewhere?'Hosted by a third party: '+s.cname:''].filter(Boolean).join('. ')])));
+const list=(h,a)=>{if(!a.length)return;const d=el('details');d.append(el('summary','',`${h} (${a.length})`));a.forEach(x=>d.append(el('p','m',x)));$('extra').append(d)};
+list('Hosts that resolve but have no open web port',D.no_web_ports.map(h=>`${h.host}  ${h.ips.join(', ')}`));
+list('Known endpoints on hosts or ports that could not be reached',D.unreachable_endpoints.map(e=>`${e.method} ${e.host}${e.port?':'+e.port:''}${e.path}  (${e.source})`));
+list('Names that no longer resolve',D.unresolved);
+list('Open ports that did not answer HTTP',D.non_http_ports.map(p=>`${p.host}:${p.port}  ${p.ip}`));
+list('Other hosts mentioned, outside the scope and not contacted',D.out_of_scope_hosts.map(h=>`${h.host}  (seen on ${h.seen_on.join(', ')})`));
+list('Warnings',D.warnings);
+</script>
+</body></html>
